@@ -1,15 +1,13 @@
 # LAZ2MODEL 2.11.0
 
-## Actualización del visor web (31-12-2026)
+## Actualización del visor web 1.0.3 — decodificador LAS/LAZ integrado
 
-- Corregido el importmap de loaders.gl: la aplicación ya no solicita `@loaders.gl/core@5.0.0-beta.4/api?bundle`, ruta que devolvía 404. El core se resuelve desde `@loaders.gl/core`.
-- El decodificador LAS/LAZ se carga de forma diferida, para que un fallo de ese módulo/CDN no impida usar los controles del visor, importar GLB o exportar PLY/GLB.
-- La exportación GLB puede optimizar albedo, ORM y normales a WebP con calidades distintas, eliminando los bytes PNG/JPEG sustituidos y compactando los `bufferViews`. Solo mantiene la versión optimizada cuando el tamaño final realmente se reduce.
-- WebP sin fallback usa la extensión glTF requerida `EXT_texture_webp`: mejora el tamaño del archivo, pero necesita un visor compatible. Se puede desactivar en PBR para obtener un GLB clásico con PNG/JPEG.
-- Resolución PBR y textura web predeterminada reducida a 512 px para evitar generar mapas innecesariamente grandes; se puede aumentar a 1024/2048 desde la interfaz.
-- Añadidas pruebas unitarias de análisis, reescritura y compactación de GLB.
+- La aplicación web se compila con Vite y empaqueta localmente Three.js, loaders.gl, el parser LAS/LAZ y sus chunks; la importación ya no depende de la ruta CDN `esm.sh` que fallaba.
+- GitHub Actions instala las dependencias, ejecuta las pruebas web y Python, genera una compilación multipágina y publica `web/dist/`.
+- El parser LAS/LAZ se carga bajo demanda y se precarga antes de leer el archivo, para conservar el arranque rápido del visor y mostrar un error claro si el build publicado está incompleto.
+- La URL de base relativa permite publicar el sitio tanto bajo `usuario.github.io/` como bajo `usuario.github.io/repositorio/`.
 
-Validación web: 12 pruebas Node aprobadas. La importación real con el CDN se debe confirmar en GitHub Pages tras publicar, ya que el entorno de construcción no ejecuta un navegador conectado a `esm.sh`.
+Validación local: 13 pruebas web y 58 pruebas Python aprobadas. El entorno de esta ejecución no tiene acceso a npm, de modo que no ha sido posible descargar dependencias y ejecutar aquí el build de Vite; GitHub Actions ejecutará `npm install` y `vite build` antes de permitir el despliegue.
 
 
 Convierte nubes LAS/LAZ en modelos 3D locales compuestos **solo por mallas trianguladas**. Genera un GLB con las capas por clasificación y un PLY por capa. No incorpora los puntos originales como una geometría de nube.
@@ -289,7 +287,7 @@ El repositorio incluye `web/`, una interfaz estática en español para visualiza
 1. Crea un repositorio vacío en GitHub y descomprime el ZIP del proyecto en tu equipo.
 2. Desde la carpeta raíz, ejecuta `git init`, `git branch -M main`, `git add .`, `git commit -m "Añade LAZ2MODEL Studio"`, `git remote add origin https://github.com/USUARIO/REPOSITORIO.git` y `git push -u origin main`.
 3. En **Settings → Pages**, configura **Source: GitHub Actions**.
-4. Cada push a `main` comprueba sintaxis JavaScript, pruebas web y tests Python antes de desplegar `web/`.
+4. Cada push a `main` instala las dependencias web, comprueba sintaxis JavaScript, ejecuta las pruebas web y Python, compila con Vite y despliega `web/dist/`.
 
 La guía completa está en [`web/README-WEB.md`](web/README-WEB.md).
 

@@ -6,23 +6,12 @@
   <meta name="theme-color" content="#05070D" />
   <meta name="description" content="LAZ2MODEL Studio: visor 3D local de LAS, LAZ y GLB; reconstrucción de superficies y materiales PBR en el navegador." />
   <title>LAZ2MODEL Studio</title>
-  <link rel="icon" href="./assets/favicon.svg?v=1.0.2" type="image/svg+xml" />
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Encode+Sans:wdth,wght@75..125,300..800&family=Source+Code+Pro:wght@300..700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=1.0.2" />
-  <link rel="stylesheet" href="./visual-theme.css?v=1.0.2" />
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://esm.sh/three@0.180.0",
-        "three/addons/": "https://esm.sh/three@0.180.0/examples/jsm/",
-        "@loaders.gl/core": "https://esm.sh/@loaders.gl/core@5.0.0-beta.4?bundle",
-        "@loaders.gl/pointclouds/las": "https://esm.sh/@loaders.gl/pointclouds@5.0.0-beta.4/las?bundle",
-        "delaunator": "https://esm.sh/delaunator@5.0.1?bundle"
-      }
-    }
-  </script>
+  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./visual-theme.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -140,6 +129,6 @@
   </div>
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
   <dialog id="help-dialog" class="help-dialog"><div class="dialog-head"><div><p class="eyebrow">GUÍA RÁPIDA</p><h2>LAZ2MODEL Studio</h2></div><button class="icon-button" id="btn-close-help" aria-label="Cerrar ayuda">×</button></div><div class="dialog-body"><h3>Archivos admitidos</h3><p><strong>LAS / LAZ</strong>: se decodifican en el navegador para visualizar puntos y generar superficies 2.5D por clasificación. La memoria disponible del navegador limita el tamaño práctico.</p><p><strong>GLB / GLTF</strong>: se pueden cargar varios modelos a la vez. Para GLTF con recursos externos, selecciona también sus texturas y archivos BIN.</p><h3>Selección y exportación</h3><p>En el panel Escena, el ojo controla la visibilidad y la casilla de cada malla define qué exportar. Exportar selección crea un GLB nuevo; la exportación PLY crea un archivo por malla.</p><h3>Mapas PBR</h3><p>El mapa ORM usa R=AO, G=roughness, B=metalness. El normal map se deriva de la geometría disponible. No se puede inferir metalness real de una nube LiDAR o generar microdetalle no presente en el modelo.</p><h3>Motor local y Python</h3><p>GitHub Pages solo aloja archivos estáticos. El motor web no es una emulación exacta de NumPy/SciPy/Numba del programa Python; el perfil descargable incluye los parámetros CLI para convertir con el pipeline completo en tu equipo.</p></div><div class="dialog-actions"><button class="button button-primary" id="btn-got-it" type="button">Entendido</button></div></dialog>
-  <script type="module" src="./app.js?v=1.0.1"></script>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>

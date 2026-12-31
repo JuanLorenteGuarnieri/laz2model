@@ -389,19 +389,24 @@ function sourceColorAt(point, mode, bounds) {
 }
 let lasDependenciesPromise = null;
 async function loadLasDependencies() {
-  // Load the LAS decoder on demand: if its CDN endpoint fails, the whole UI and GLB tools still work.
+  // Vite bundles these dependencies and their parser chunks into the site itself.
+  // Keep the import lazy so a LAS decoder problem never prevents the GLB viewer from starting.
   if (!lasDependenciesPromise) {
-    lasDependenciesPromise = Promise.all([
-      import('@loaders.gl/core'),
-      import('@loaders.gl/pointclouds/las'),
-    ]).then(([core, las]) => {
+    lasDependenciesPromise = (async () => {
+      const [core, las] = await Promise.all([
+        import('@loaders.gl/core'),
+        import('@loaders.gl/pointclouds/las'),
+      ]);
       if (typeof core.parse !== 'function' || !las.LASLoader) {
-        throw new Error('El CDN no ha expuesto parse/LASLoader; revisa la versión del decodificador.');
+        throw new Error('El paquete integrado no ha expuesto parse/LASLoader.');
       }
+      // Explicit preload resolves the package's parser entry point before parsing the file.
+      if (typeof las.LASLoader.preload === 'function') await las.LASLoader.preload();
       return {parse: core.parse, LASLoader: las.LASLoader};
-    }).catch(error => {
+    })().catch(error => {
       lasDependenciesPromise = null;
-      throw new Error(`No se pudo cargar el decodificador LAS/LAZ desde el CDN: ${error.message}`);
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(`No se pudo inicializar el decodificador LAS/LAZ integrado. Recarga la página; si persiste, comprueba que GitHub Pages haya publicado todos los archivos de la última compilación. Detalle: ${detail}`, {cause: error});
     });
   }
   return lasDependenciesPromise;

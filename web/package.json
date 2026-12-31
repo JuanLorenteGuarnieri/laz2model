@@ -1,10 +1,22 @@
 {
   "name": "laz2model-studio-web",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
     "test": "node --test ./tests/*.test.js",
-    "check": "node --check ./app.js && node --check ./mesh-core.js && node --check ./glb-optimizer.js"
+    "check": "node --check ./app.js && node --check ./mesh-core.js && node --check ./glb-optimizer.js && node --check ./vite.config.js"
+  },
+  "dependencies": {
+    "@loaders.gl/core": "5.0.0-beta.4",
+    "@loaders.gl/pointclouds": "5.0.0-beta.4",
+    "delaunator": "5.0.1",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "vite": "8.4.6"
   }
 }

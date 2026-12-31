@@ -18,12 +18,12 @@ Aplicación estática en español para visualizar varios modelos 3D, decodificar
    ```
 
 4. En GitHub entra en **Settings → Pages → Build and deployment → Source** y selecciona **GitHub Actions**.
-5. Cada push a `main` ejecutará las comprobaciones y, si pasan, desplegará `web/`. También puedes iniciar el workflow **Validate and deploy LAZ2MODEL Studio to GitHub Pages** desde la pestaña **Actions**.
+5. Cada push a `main` ejecutará las comprobaciones y, si pasan, compilará la web y desplegará `web/dist/`. También puedes iniciar el workflow **Validate and deploy LAZ2MODEL Studio to GitHub Pages** desde la pestaña **Actions**.
 6. Al terminar el trabajo `deploy`, GitHub mostrará la URL publicada en el entorno `github-pages`. Para un repositorio normal suele ser `https://USUARIO.github.io/REPOSITORIO/`; para el repositorio especial de usuario, `https://USUARIO.github.io/`.
 
-El workflow ejecuta comprobaciones de sintaxis JavaScript, pruebas geométricas/GLB Node y la suite de pruebas Python antes de publicar `web/`. No necesita un paso de build ni instalar dependencias NPM: el navegador carga Three.js y loaders.gl como módulos ES desde `esm.sh`. El sitio debe servirse desde HTTP/HTTPS; abrir `index.html` con `file://` no es el modo recomendado.
+El workflow instala las dependencias de `web/package.json`, ejecuta comprobaciones de sintaxis JavaScript, pruebas geométricas/GLB Node y la suite Python, y finalmente compila el sitio con Vite. Publica `web/dist/`, no los archivos fuente. El bundle incluye Three.js, loaders.gl, el decodificador LAS/LAZ y sus chunks, de modo que la carga del parser no depende de la disponibilidad o resolución de un CDN de módulos. El sitio debe servirse desde HTTP/HTTPS; abrir `index.html` con `file://` no es el modo recomendado.
 
-El decodificador LAS se importa de forma diferida al seleccionar un LAS/LAZ. De esa manera, un error del CDN del decodificador no impide que se abra la interfaz ni que se importen/editen/exporten GLB. El paquete core se importa desde la raíz `@loaders.gl/core` (no desde la ruta `/api` que fallaba con 404 en la combinación de CDN/versionado anterior). El HTML versiona `app.js` y `styles.css` con un query string para evitar que el navegador reuse un módulo antiguo inmediatamente tras el despliegue.
+El decodificador LAS/LAZ se importa de forma diferida desde los módulos npm empaquetados en la compilación, para que su inicialización no bloquee el arranque del visor GLB. Antes de leer una nube se precarga el parser de LAS. Si falla la importación de algún chunk local, el mensaje indica comprobar que la última publicación de GitHub Pages incluyó todos los archivos de `dist/`.
 
 ## Funciones
 
@@ -38,7 +38,7 @@ El decodificador LAS se importa de forma diferida al seleccionar un LAS/LAZ. De 
 
 ## Privacidad
 
-Los archivos de modelo se leen y procesan en memoria en el navegador; la aplicación no los envía a un servidor de LAZ2MODEL. Las librerías de terceros sí se descargan desde `esm.sh` cuando se abre el sitio. El visor no requiere cuentas, API keys ni backend.
+Los archivos de modelo se leen y procesan en memoria en el navegador; la aplicación no los envía a un servidor de LAZ2MODEL. Las dependencias JavaScript se empaquetan durante el build y se sirven desde el mismo sitio. La tipografía web puede solicitarse a Google Fonts. El visor no requiere cuentas, API keys ni backend.
 
 ## Límite importante del motor web
 
@@ -48,13 +48,22 @@ Los mapas PBR creados a partir de geometría son aproximaciones: metalness y rou
 
 ## Uso local
 
-Con Python:
+Con Node.js 22 o superior, instala las dependencias y usa el servidor de desarrollo de Vite:
 
 ```bash
-python -m http.server 8000 --directory web
+cd web
+npm install
+npm run dev
 ```
 
-Después abre `http://localhost:8000`. Hace falta acceso a internet para descargar los módulos CDN en el primer uso.
+Para validar exactamente los archivos estáticos de producción:
+
+```bash
+npm run build
+npm run preview
+```
+
+El build genera `web/dist/`, que es la carpeta publicada en GitHub Pages. Ya no se necesita descargar módulos JavaScript desde un CDN en tiempo de ejecución.
 
 ## Pruebas
 

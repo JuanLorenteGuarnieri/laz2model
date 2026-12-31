@@ -1,5 +1,13 @@
 # Changelog
 
+## Web hotfix 1.0.3 — decodificador LAS integrado en el build (31-12-2026)
+
+- Sustituye las importaciones runtime desde `esm.sh` por dependencias npm versionadas y empaquetadas localmente con Vite.
+- Añade una compilación multipágina para `index.html` y `documentation.html`, con `base: './'` para funcionar tanto en dominios personalizados como en rutas de repositorio de GitHub Pages.
+- Publica `web/dist/` desde GitHub Actions; el workflow instala dependencias, ejecuta tests y compila antes del deploy.
+- Preprecarga el parser LAS/LAZ de loaders.gl al importar una nube y mejora el diagnóstico si falta un chunk del build desplegado.
+- Mantiene la carga diferida del decodificador: los fallos al importar LAS/LAZ no bloquean la funcionalidad de GLB.
+
 ## Web hotfix — importación de módulos y GLB compacto (31-12-2026)
 
 - Corrige la ruta CDN `@loaders.gl/core@5.0.0-beta.4/api?bundle` que respondía 404; usa la entrada raíz del paquete documentada por loaders.gl.
