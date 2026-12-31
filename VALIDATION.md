@@ -1,3 +1,21 @@
+# Validación LAZ2MODEL Studio — hotfix web (31-12-2026)
+
+## Resultados
+
+- `npm --prefix web run check`: aprobado; comprobada sintaxis de `app.js`, `mesh-core.js` y `glb-optimizer.js`.
+- `npm --prefix web test`: **12/12 pruebas aprobadas**, incluyendo parseo/escritura GLB, reemplazo de texturas, `EXT_texture_webp` requerido, compactación del bloque BIN y referencias estables a `bufferViews`.
+- `python -m pytest -q`: **58/58 pruebas aprobadas**.
+- La suite web también comprueba que la importación de loaders.gl sea diferida y que el importmap no use la ruta antigua `@loaders.gl/core@5.0.0-beta.4/api?bundle`.
+
+## Límites de la validación
+
+El entorno de construcción no ejecuta un navegador conectado al CDN, así que no he podido probar una importación real LAS/LAZ desde `esm.sh` ni medir con un modelo del usuario la proporción exacta de ahorro WebP. La optimización GLB se prueba con contenedores sintéticos y una función de codificación WebP sustituida por datos de prueba. En producción, el tamaño depende de las texturas de origen y del soporte del navegador para `canvas.toBlob('image/webp')`.
+
+Los GLB optimizados incluyen `EXT_texture_webp` en `extensionsUsed` y `extensionsRequired`, sin fallback PNG/JPEG; esto es válido para glTF y reduce el duplicado de imágenes, pero exige un visor compatible. La interfaz permite desactivar la optimización para priorizar interoperabilidad.
+
+
+---
+
 # Validación — LAZ2MODEL 2.9.0
 
 ## Resultado de fases 2 y 3

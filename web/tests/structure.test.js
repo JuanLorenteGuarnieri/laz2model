@@ -34,9 +34,28 @@ test('GitHub Pages workflow deploys the static web folder and runs its tests', a
 test('static app pins its CDN module versions and publishes a documentation page', async () => {
   const html = await textFile(path.join(webDir, 'index.html'));
   assert.match(html, /three@0\.180\.0/);
-  assert.match(html, /core@5\.0\.0-beta\.4\/api/);
+  const importMapMatch = html.match(/<script type=\"importmap\">([\s\S]*?)<\/script>/);
+  assert.ok(importMapMatch, 'an importmap is required');
+  const importMap = JSON.parse(importMapMatch[1]);
+  assert.equal(importMap.imports['@loaders.gl/core'], 'https://esm.sh/@loaders.gl/core@5.0.0-beta.4?bundle');
+  assert.equal(importMap.imports['@loaders.gl/pointclouds/las'], 'https://esm.sh/@loaders.gl/pointclouds@5.0.0-beta.4/las?bundle');
+  assert.doesNotMatch(html, /core@5\.0\.0-beta\.4\/api\?bundle/);
   assert.match(html, /pointclouds@5\.0\.0-beta\.4/);
+  assert.match(await textFile(path.join(webDir, 'app.js')), /loadLasDependencies/);
   assert.match(html, /href="\.\/documentation\.html"/);
   await textFile(path.join(webDir, 'documentation.html'));
   await textFile(path.join(webDir, '.nojekyll'));
+});
+
+
+test('application and guide load the shared visual system and symbol assets', async () => {
+  const html = await textFile(path.join(webDir, 'index.html'));
+  const docs = await textFile(path.join(webDir, 'documentation.html'));
+  assert.match(html, /visual-theme\.css\?v=1\.0\.2/);
+  assert.match(docs, /visual-theme\.css\?v=1\.0\.2/);
+  assert.match(html, /assets\/brand-symbol\.svg/);
+  assert.match(docs, /assets\/brand-symbol\.svg/);
+  assert.match(await textFile(path.join(webDir, 'visual-theme.css')), /#05070D/);
+  assert.match(await textFile(path.join(webDir, 'visual-theme.css')), /#9DB4EC/);
+  await textFile(path.join(webDir, 'assets', 'brand-symbol.svg'));
 });

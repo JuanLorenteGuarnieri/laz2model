@@ -2,8 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
-import { parse } from '@loaders.gl/core/api';
-import { LASLoader } from '@loaders.gl/pointclouds/las';
+import { optimizeGlbTexturesToWebP } from './glb-optimizer.js';
 import Delaunator from 'delaunator';
 import { filterSurfaceTriangles, thinPointsByXY, buildGridTriangles } from './mesh-core.js';
 
@@ -12,7 +11,7 @@ const state = {
   models: [], nextModelId: 1, nextMeshId: 1, activeMeshId: null, sourceCloud: null,
   geoAnchor: null, wireframe: false, lastImportedFiles: [], busy: false,
   pointColorMode: 'rgb', raycaster: new THREE.Raycaster(), pointer: new THREE.Vector2(),
-  pbrSettings: {roughness: 0.86, metalness: 0, ao: 0.7, normalScale: 1, mapSize: 1024},
+  pbrSettings: {roughness: 0.86, metalness: 0, ao: 0.7, normalScale: 1, mapSize: 512},
 };
 
 const renderer = new THREE.WebGLRenderer({antialias: true, alpha: false, preserveDrawingBuffer: true});
@@ -388,6 +387,26 @@ function sourceColorAt(point, mode, bounds) {
   const range = Math.max(1e-8, (bounds?.maxZ ?? z) - (bounds?.minZ ?? z));
   return colorRamp((z-(bounds?.minZ ?? z))/range);
 }
+let lasDependenciesPromise = null;
+async function loadLasDependencies() {
+  // Load the LAS decoder on demand: if its CDN endpoint fails, the whole UI and GLB tools still work.
+  if (!lasDependenciesPromise) {
+    lasDependenciesPromise = Promise.all([
+      import('@loaders.gl/core'),
+      import('@loaders.gl/pointclouds/las'),
+    ]).then(([core, las]) => {
+      if (typeof core.parse !== 'function' || !las.LASLoader) {
+        throw new Error('El CDN no ha expuesto parse/LASLoader; revisa la versión del decodificador.');
+      }
+      return {parse: core.parse, LASLoader: las.LASLoader};
+    }).catch(error => {
+      lasDependenciesPromise = null;
+      throw new Error(`No se pudo cargar el decodificador LAS/LAZ desde el CDN: ${error.message}`);
+    });
+  }
+  return lasDependenciesPromise;
+}
+
 function colorRamp(t) {
   const stops = [[24,60,106],[33,132,152],[120,183,112],[226,196,105],[190,92,70]];
   const scaled = Math.max(0,Math.min(0.999999,t))*(stops.length-1);
@@ -402,6 +421,7 @@ async function importLasFile(file) {
   try {
     if (file.size > 700 * 1024 * 1024) toast('El archivo supera 700 MB. Un navegador puede quedarse sin memoria al descomprimirlo.', 'warn', 7000);
     await new Promise(resolve => setTimeout(resolve, 25));
+    const {parse, LASLoader} = await loadLasDependencies();
     const buffer = await file.arrayBuffer();
     const parsed = await parse(new Uint8Array(buffer), LASLoader, {
       las: {shape: 'mesh', fp64: true, colorDepth: 'auto', columns: ['POSITION','classification','COLOR_0','intensity','NIR']},
@@ -1016,9 +1036,33 @@ async function exportSelectedGlb() {
     }
     outputScene.updateMatrixWorld(true);
     const result=await gltfExporter.parseAsync(outputScene,{binary:true,onlyVisible:false,maxTextureSize:4096,trs:false});
-    const blob=new Blob([result],{type:'model/gltf-binary'});
+    let finalBuffer=result;
+    let compressionNote='';
+    if ($('glb-optimize-textures')?.checked) {
+      const qualityPreset=$('glb-texture-quality')?.value || 'balanced';
+      const qualities={
+        compact:{albedo:0.82,orm:0.84,normal:0.95},
+        balanced:{albedo:0.88,orm:0.92,normal:0.98},
+        quality:{albedo:0.94,orm:0.96,normal:0.99},
+      }[qualityPreset] || {albedo:0.88,orm:0.92,normal:0.98};
+      try {
+        const optimized=await optimizeGlbTexturesToWebP(result,{qualities});
+        finalBuffer=optimized.buffer;
+        if (optimized.convertedImages) {
+          const saved=Math.max(0,result.byteLength-finalBuffer.byteLength);
+          const percent=result.byteLength?100*saved/result.byteLength:0;
+          compressionNote=` WebP: ${optimized.convertedImages} textura(s), ahorro ${prettyBytes(saved)} (${percent.toFixed(1)}%).`;
+        } else {
+          compressionNote=' No se encontraron texturas compatibles que redujeran el tamaño con WebP.';
+        }
+      } catch(optimizationError) {
+        console.warn('Optimización WebP no aplicada; se conserva el GLB original.',optimizationError);
+        compressionNote=` No se pudo optimizar WebP; se exporta sin comprimir adicionalmente (${optimizationError.message}).`;
+      }
+    }
+    const blob=new Blob([finalBuffer],{type:'model/gltf-binary'});
     downloadBlob(blob,`laz2model-selection-${new Date().toISOString().slice(0,10)}.glb`);
-    toast(`GLB exportado con ${selected.length} malla(s).`,'success');setStatus('GLB exportado','ready');
+    toast(`GLB exportado con ${selected.length} malla(s).${compressionNote}`,'success',8000);setStatus('GLB exportado','ready');
   }catch(error){console.error(error);toast(`Error al exportar GLB: ${error.message}`,'error',8000);setStatus('Error de exportación','error');}
   finally{state.busy=false;refreshUI();}
 }

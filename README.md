@@ -1,5 +1,17 @@
 # LAZ2MODEL 2.11.0
 
+## Actualización del visor web (31-12-2026)
+
+- Corregido el importmap de loaders.gl: la aplicación ya no solicita `@loaders.gl/core@5.0.0-beta.4/api?bundle`, ruta que devolvía 404. El core se resuelve desde `@loaders.gl/core`.
+- El decodificador LAS/LAZ se carga de forma diferida, para que un fallo de ese módulo/CDN no impida usar los controles del visor, importar GLB o exportar PLY/GLB.
+- La exportación GLB puede optimizar albedo, ORM y normales a WebP con calidades distintas, eliminando los bytes PNG/JPEG sustituidos y compactando los `bufferViews`. Solo mantiene la versión optimizada cuando el tamaño final realmente se reduce.
+- WebP sin fallback usa la extensión glTF requerida `EXT_texture_webp`: mejora el tamaño del archivo, pero necesita un visor compatible. Se puede desactivar en PBR para obtener un GLB clásico con PNG/JPEG.
+- Resolución PBR y textura web predeterminada reducida a 512 px para evitar generar mapas innecesariamente grandes; se puede aumentar a 1024/2048 desde la interfaz.
+- Añadidas pruebas unitarias de análisis, reescritura y compactación de GLB.
+
+Validación web: 12 pruebas Node aprobadas. La importación real con el CDN se debe confirmar en GitHub Pages tras publicar, ya que el entorno de construcción no ejecuta un navegador conectado a `esm.sh`.
+
+
 Convierte nubes LAS/LAZ en modelos 3D locales compuestos **solo por mallas trianguladas**. Genera un GLB con las capas por clasificación y un PLY por capa. No incorpora los puntos originales como una geometría de nube.
 
 La versión 2.9 completa las fases de reconstrucción topológicamente consciente y QA de teselas. `adaptive` puede recuperar caras interiores no degeneradas que los filtros de soporte rechazan en zonas interiores, mientras que `grid` interpola los huecos raster interiores conservando sin extrapolar las zonas ausentes conectadas al borde. La variación de altura ya no provoca que se eliminen caras grid válidas. Las dos rutas registran topología, aplican una política explícita para el margen de borde de la tesela y mantienen la superficie exterior abierta: no crean paredes laterales ni fondo. Incluye una utilidad de comparación de perfiles de altura entre teselas vecinas. Se mantienen las texturas WebP de hasta 4096×4096 píxeles y las optimizaciones de rendimiento previas.

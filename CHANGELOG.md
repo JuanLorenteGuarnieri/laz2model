@@ -1,5 +1,15 @@
 # Changelog
 
+## Web hotfix — importación de módulos y GLB compacto (31-12-2026)
+
+- Corrige la ruta CDN `@loaders.gl/core@5.0.0-beta.4/api?bundle` que respondía 404; usa la entrada raíz del paquete documentada por loaders.gl.
+- Carga el decodificador LAS/LAZ bajo demanda y muestra errores en la acción de importación sin bloquear el resto del visor.
+- Añade `web/glb-optimizer.js`: re-codifica texturas albedo/ORM/normales a WebP con calidad por rol, sustituye los bytes originales en sus `bufferViews` y los recompone de forma alineada para reducir el GLB sin guardar una copia PNG/JPEG.
+- Usa `EXT_texture_webp` como extensión requerida sin fallback redundante y solo conserva la optimización si el archivo final es más pequeño.
+- Reduce el tamaño PBR y textura web predeterminado a 512 px y añade presets de compresión equilibrada, compacta y alta calidad.
+- Añade pruebas de round-trip y de optimización GLB. Suite web actual: 12 pruebas aprobadas.
+
+
 ## 2.11.0 — Texturas PBR embebidas en GLB
 
 - Mantiene la textura albedo WebP RGB y añade un mapa ORM WebP lossless por clase (R=ambient occlusion aproximada, G=roughness, B=metalness).

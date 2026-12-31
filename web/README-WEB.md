@@ -21,7 +21,9 @@ Aplicación estática en español para visualizar varios modelos 3D, decodificar
 5. Cada push a `main` ejecutará las comprobaciones y, si pasan, desplegará `web/`. También puedes iniciar el workflow **Validate and deploy LAZ2MODEL Studio to GitHub Pages** desde la pestaña **Actions**.
 6. Al terminar el trabajo `deploy`, GitHub mostrará la URL publicada en el entorno `github-pages`. Para un repositorio normal suele ser `https://USUARIO.github.io/REPOSITORIO/`; para el repositorio especial de usuario, `https://USUARIO.github.io/`.
 
-El workflow ejecuta comprobaciones de sintaxis JavaScript, pruebas geométricas Node y la suite de pruebas Python antes de publicar `web/`. No necesita un paso de build ni instalar dependencias NPM: el navegador carga Three.js y loaders.gl como módulos ES desde `esm.sh`. El sitio debe servirse desde HTTP/HTTPS; abrir `index.html` con `file://` no es el modo recomendado.
+El workflow ejecuta comprobaciones de sintaxis JavaScript, pruebas geométricas/GLB Node y la suite de pruebas Python antes de publicar `web/`. No necesita un paso de build ni instalar dependencias NPM: el navegador carga Three.js y loaders.gl como módulos ES desde `esm.sh`. El sitio debe servirse desde HTTP/HTTPS; abrir `index.html` con `file://` no es el modo recomendado.
+
+El decodificador LAS se importa de forma diferida al seleccionar un LAS/LAZ. De esa manera, un error del CDN del decodificador no impide que se abra la interfaz ni que se importen/editen/exporten GLB. El paquete core se importa desde la raíz `@loaders.gl/core` (no desde la ruta `/api` que fallaba con 404 en la combinación de CDN/versionado anterior). El HTML versiona `app.js` y `styles.css` con un query string para evitar que el navegador reuse un módulo antiguo inmediatamente tras el despliegue.
 
 ## Funciones
 
@@ -32,6 +34,7 @@ El workflow ejecuta comprobaciones de sintaxis JavaScript, pruebas geométricas 
 - Generar texturas de albedo, ORM (R=AO, G=roughness, B=metalness) y normales para las superficies que crea el motor web.
 - Para un GLB importado que ya tiene albedo, generar y aplicar ORM/normal maps en las mallas seleccionadas, preservando la textura de color existente.
 - Exportar captura PNG, PLY, GLB y perfil JSON/comando de la CLI Python.
+- Optimización de texturas en el GLB: re-codifica albedo, ORM y normal como WebP con calidades separadas, elimina la copia PNG/JPEG sustituida, recompone los `bufferViews` y usa `EXT_texture_webp` sin fallback redundante. La optimización se aplica solo si reduce el tamaño final del archivo. El modo WebP compacto requiere visores glTF que soporten esa extensión; desactívalo en la pestaña PBR para exportar conservando PNG/JPEG.
 
 ## Privacidad
 
