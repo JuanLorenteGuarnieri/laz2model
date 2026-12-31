@@ -1,3 +1,12 @@
+## Web 1.0.4 — orientación de textura y edición de mallas (31-12-2026)
+
+- Corrige la orientación vertical de las CanvasTexture del modo web: la convención UV V-up se alinea ahora con las filas del canvas cuyo origen está arriba a la izquierda. Afecta al albedo generado, ORM y normal maps.
+- Añade edición por malla de nombre, visibilidad, posición, rotación, escala, color, rugosidad, metalicidad, opacidad, tamaño de punto, wireframe, sombreado plano y doble cara, cuando el material admite la propiedad.
+- Añade inversión UV por ejes U/V para modelos importados con una convención de textura diferente; clona geometría compartida antes de editar UV y guarda la base para que el ajuste sea reversible.
+- Añade enfocar malla, aislamiento reversible, restablecimiento de transformación/material, recálculo de normales y eliminación de una malla solo de la escena.
+- Añade tamaños de encuadre al inspector y pruebas unitarias de la transformación de coordenadas UV.
+- Suite de regresión web incluye pruebas de inversión UV y de la convención de CanvasTexture.
+
 # Changelog
 
 ## Web hotfix 1.0.3 — decodificador LAS integrado en el build (31-12-2026)

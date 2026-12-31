@@ -1,13 +1,14 @@
 # LAZ2MODEL 2.11.0
 
-## Actualización del visor web 1.0.3 — decodificador LAS/LAZ integrado
+## Actualización del visor web 1.0.4 — orientación de textura e inspector de malla
 
-- La aplicación web se compila con Vite y empaqueta localmente Three.js, loaders.gl, el parser LAS/LAZ y sus chunks; la importación ya no depende de la ruta CDN `esm.sh` que fallaba.
-- GitHub Actions instala las dependencias, ejecuta las pruebas web y Python, genera una compilación multipágina y publica `web/dist/`.
-- El parser LAS/LAZ se carga bajo demanda y se precarga antes de leer el archivo, para conservar el arranque rápido del visor y mostrar un error claro si el build publicado está incompleto.
-- La URL de base relativa permite publicar el sitio tanto bajo `usuario.github.io/` como bajo `usuario.github.io/repositorio/`.
+- Corrige la orientación vertical de las texturas Canvas generadas en navegador para alinear las filas del raster con la convención UV V-up. En modelos importados también se puede invertir U/V por malla.
+- Añade un inspector de malla seleccionada con transformación local, nombre, visibilidad, color, rugosidad, metalicidad, opacidad y opciones de representación cuando las admite el material.
+- Añade enfocar/aislar, restauración de transformación y material, recálculo de normales, tamaños de encuadre y eliminación de objetos solo de la escena.
+- Mantiene la compilación local con Vite del decodificador LAS/LAZ y la publicación de `web/dist/` mediante GitHub Actions.
+- Las ediciones se aplican a la escena del navegador y se incorporan a las exportaciones posteriores; no modifican el archivo fuente.
 
-Validación local: 13 pruebas web y 58 pruebas Python aprobadas. El entorno de esta ejecución no tiene acceso a npm, de modo que no ha sido posible descargar dependencias y ejecutar aquí el build de Vite; GitHub Actions ejecutará `npm install` y `vite build` antes de permitir el despliegue.
+Validación local: 20 pruebas web y 58 pruebas Python aprobadas. La instalación de npm no terminó en este entorno, por lo que no se ha podido comprobar aquí el build real de Vite. GitHub Actions instala las dependencias, compila la web y bloquea el despliegue si falla la compilación.
 
 
 Convierte nubes LAS/LAZ en modelos 3D locales compuestos **solo por mallas trianguladas**. Genera un GLB con las capas por clasificación y un PLY por capa. No incorpora los puntos originales como una geometría de nube.

@@ -5,12 +5,14 @@ import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { optimizeGlbTexturesToWebP } from './glb-optimizer.js';
 import Delaunator from 'delaunator';
 import { filterSurfaceTriangles, thinPointsByXY, buildGridTriangles } from './mesh-core.js';
+import { flipUvArray, GENERATED_CANVAS_TEXTURE_FLIP_Y } from './mesh-edit-utils.js';
 
 const $ = (id) => document.getElementById(id);
 const state = {
   models: [], nextModelId: 1, nextMeshId: 1, activeMeshId: null, sourceCloud: null,
   geoAnchor: null, wireframe: false, lastImportedFiles: [], busy: false,
   pointColorMode: 'rgb', raycaster: new THREE.Raycaster(), pointer: new THREE.Vector2(),
+  isolationSnapshot: null, isolatedMeshId: null,
   pbrSettings: {roughness: 0.86, metalness: 0, ao: 0.7, normalScale: 1, mapSize: 512},
 };
 
@@ -164,6 +166,8 @@ function addModelRecord(root, info = {}) {
       exportable: isMesh && countObjectTriangles(obj) > 0,
       pbrOriginalMaterial: null, generatedTextures: [], wireframeMaterials: null, pbrApplied: false,
       sourcePointColors: null, classification: obj.userData?.classification ?? null,
+      originalTransform: {position: obj.position.toArray(), rotation: obj.rotation.toArray(), scale: obj.scale.toArray()},
+      originalMaterial: cloneMaterialValue(obj.material), uvBaseline: null, uvFlipU: false, uvFlipV: false,
     };
     obj.userData.laz2modelMeshId = meta.id;
     if (!obj.name) obj.name = meta.name;
@@ -208,18 +212,22 @@ function setActiveMesh(meta) {
   state.activeMeshId = meta.id;
   refreshOutliner();
   updateInspector(meta);
+  updateSceneStats();
 }
 function toggleModelVisibility(model, visible) {
+  if (state.isolationSnapshot) { state.isolationSnapshot = null; state.isolatedMeshId = null; }
   model.visible = visible;
   model.group.visible = visible;
   for (const meta of model.meshes) { meta.visible = meta.object.visible; meta.modelVisible = visible; }
   refreshUI();
 }
 function toggleMeshVisibility(meta, visible) {
+  if (state.isolationSnapshot) { state.isolationSnapshot = null; state.isolatedMeshId = null; }
   meta.visible = visible;
   meta.object.visible = visible;
   refreshOutliner();
   updateSceneStats();
+  if (state.activeMeshId === meta.id) updateInspector(meta);
 }
 function toggleMeshSelection(meta, selected) {
   meta.selected = selected && meta.exportable;
@@ -304,6 +312,23 @@ function updateSceneStats() {
   $('hud-triangles').textContent = `${triangles.toLocaleString('es-ES')} triángulos`;
   $('hud-model-name').textContent = state.activeMeshId ? (getMeshMeta(state.activeMeshId)?.name || 'Modelo') : (state.models.at(-1)?.name || 'Sin modelo');
 }
+function inspectorNumber(value, fallback = 0, precision = 3) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toFixed(precision) : Number(fallback).toFixed(precision);
+}
+function inspectorField(label, key, value, {type = 'number', step = '0.01', min = null, max = null, checked = false, suffix = ''} = {}) {
+  const attrs = [
+    `type="${type}"`, `data-mesh-edit="${key}"`, `aria-label="${escapeHTML(label)}"`,
+    type === 'checkbox' ? (checked ? 'checked' : '') : `value="${escapeHTML(value)}"`,
+    type === 'number' || type === 'range' ? `step="${step}"` : '',
+    min == null ? '' : `min="${min}"`, max == null ? '' : `max="${max}"`,
+  ].filter(Boolean).join(' ');
+  if (type === 'checkbox') return `<label class="inspector-check"><input ${attrs}><span>${escapeHTML(label)}</span></label>`;
+  return `<label class="inspector-field"><span>${escapeHTML(label)}</span><span class="inspector-input-wrap"><input ${attrs}>${type === 'range' ? `<output data-mesh-output-for="${escapeHTML(key)}">${escapeHTML(value)}</output>` : ''}${suffix ? `<em>${escapeHTML(suffix)}</em>` : ''}</span></label>`;
+}
+function inspectorTransformFields(label, key, values, rotation = false) {
+  return `<fieldset class="inspector-transform"><legend>${escapeHTML(label)}</legend><div class="inspector-axis-grid">${['x','y','z'].map((axis,i)=>inspectorField(axis.toUpperCase(), `${key}.${axis}`, inspectorNumber(rotation ? THREE.MathUtils.radToDeg(values[i]) : values[i], i === 0 || !rotation ? 0 : 0), {step: rotation ? '1' : '0.01'})).join('')}</div></fieldset>`;
+}
 function updateInspector(meta) {
   $('inspector-type').textContent = meta ? (meta.object.isPoints ? 'POINTS' : meta.object.isLine ? 'LINES' : 'MESH') : '—';
   $('inspector-empty').hidden = !!meta;
@@ -314,22 +339,268 @@ function updateInspector(meta) {
   const position = object.geometry?.attributes?.position;
   const triangles = countObjectTriangles(object);
   const mats = Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
+  const material = mats[0] || null;
   const textures = mats.reduce((count,m)=>count+['map','normalMap','roughnessMap','metalnessMap','aoMap'].filter(k=>m[k]).length,0);
   const cls = meta.classification == null ? '—' : meta.classification;
+  const bounds = object.geometry ? new THREE.Box3().setFromObject(object) : new THREE.Box3();
+  const size = bounds.isEmpty() ? new THREE.Vector3() : bounds.getSize(new THREE.Vector3());
   const rows = [
     ['Tipo', meta.object.isPoints ? 'Nube puntos' : meta.object.isLine ? 'Líneas' : 'Triángulos'],
     ['Vértices', (position?.count ?? 0).toLocaleString('es-ES')],
     ['Triángulos', triangles.toLocaleString('es-ES')],
     ['Materiales', mats.length],
     ['Mapas PBR', textures],
+    ['Dimensiones', `${size.x.toFixed(2)} × ${size.y.toFixed(2)} × ${size.z.toFixed(2)}`],
     ['Clase LAS', cls],
     ['Origen', model?.kind || '—'],
     ['Exportable', meta.exportable ? 'Sí' : 'No'],
   ];
-  $('inspector-data').innerHTML = rows.map(([label,value])=>`<div class="property-chip"><span>${escapeHTML(label)}</span><strong>${escapeHTML(value)}</strong></div>`).join('');
+  const color = material?.color?.getHexString ? `#${material.color.getHexString()}` : '#ffffff';
+  const isMesh = !!object.isMesh;
+  const pos = object.position, rot = object.rotation, scale = object.scale;
+  const rotationValues = [rot.x, rot.y, rot.z];
+  const standardMaterial = mats.find(m => m?.isMeshStandardMaterial || m?.isMeshPhysicalMaterial) || material;
+  const editable = `
+    <div class="inspector-editor">
+      <section class="inspector-section">
+        <div class="inspector-section-title">Objeto</div>
+        ${inspectorField('Nombre', 'name', meta.name, {type:'text'})}
+        ${inspectorField('Visible en escena', 'visible', '', {type:'checkbox',checked:object.visible})}
+      </section>
+      <section class="inspector-section">
+        <div class="inspector-section-title">Transformación local</div>
+        ${inspectorTransformFields('Posición', 'position', [pos.x,pos.y,pos.z])}
+        ${inspectorTransformFields('Rotación', 'rotation', rotationValues, true)}
+        ${inspectorTransformFields('Escala', 'scale', [scale.x,scale.y,scale.z])}
+        <div class="inspector-button-row"><button type="button" class="inspector-action" data-mesh-action="reset-transform">Restablecer</button><button type="button" class="inspector-action" data-mesh-action="focus">Enfocar</button></div>
+      </section>
+      <section class="inspector-section">
+        <div class="inspector-section-title">Material</div>
+        ${inspectorField('Color base', 'material.color', color, {type:'color'})}
+        ${isMesh && standardMaterial && 'roughness' in standardMaterial ? inspectorField('Rugosidad', 'material.roughness', inspectorNumber(standardMaterial.roughness, .86, 2), {type:'range',step:'0.01',min:0,max:1}) : ''}
+        ${isMesh && standardMaterial && 'metalness' in standardMaterial ? inspectorField('Metalicidad', 'material.metalness', inspectorNumber(standardMaterial.metalness, 0, 2), {type:'range',step:'0.01',min:0,max:1}) : ''}
+        ${inspectorField('Opacidad', 'material.opacity', inspectorNumber(material?.opacity ?? 1, 1, 2), {type:'range',step:'0.01',min:0,max:1})}
+        ${isMesh ? `<div class="inspector-check-grid">${inspectorField('Wireframe', 'material.wireframe', '', {type:'checkbox',checked:mats.some(m=>m?.wireframe)})}${inspectorField('Sombreado plano', 'material.flatShading', '', {type:'checkbox',checked:mats.some(m=>m?.flatShading)})}${inspectorField('Doble cara', 'material.doubleSide', '', {type:'checkbox',checked:mats.some(m=>m?.side===THREE.DoubleSide)})}</div>` : (object.isPoints && material && 'size' in material ? inspectorField('Tamaño de punto', 'material.size', inspectorNumber(material.size, 1, 2), {type:'range',step:'0.1',min:0.1,max:20}) : '')}
+        <div class="inspector-button-row"><button type="button" class="inspector-action" data-mesh-action="reset-material">Restablecer material</button></div>
+      </section>
+      ${isMesh ? `<section class="inspector-section">
+        <div class="inspector-section-title">Coordenadas UV</div>
+        <p class="inspector-help">Si una textura aparece invertida, cambia el eje UV. El ajuste afecta a todos los mapas de esta malla.</p>
+        <div class="inspector-check-grid">${inspectorField('Invertir U / horizontal', 'uv.flipU', '', {type:'checkbox',checked:meta.uvFlipU})}${inspectorField('Invertir V / vertical', 'uv.flipV', '', {type:'checkbox',checked:meta.uvFlipV})}</div>
+      </section>
+      <section class="inspector-section">
+        <div class="inspector-section-title">Geometría</div>
+        <div class="inspector-button-row"><button type="button" class="inspector-action" data-mesh-action="recompute-normals">Recalcular normales</button><button type="button" class="inspector-action" data-mesh-action="isolate">Aislar malla</button></div>
+      </section>` : ''}
+      <section class="inspector-section inspector-danger-zone">
+        <div class="inspector-button-row"><button type="button" class="inspector-action" data-mesh-action="remove">Eliminar malla</button></div>
+      </section>
+    </div>`;
+  $('inspector-data').innerHTML = `<div class="inspector-metrics">${rows.map(([label,value])=>`<div class="property-chip"><span>${escapeHTML(label)}</span><strong>${escapeHTML(value)}</strong></div>`).join('')}</div>${editable}`;
   $('inspector-data').hidden = false;
   $('inspector-empty').hidden = true;
 }
+
+function ensureUniqueMeshGeometry(meta) {
+  const object = meta?.object;
+  if (!object?.geometry) throw new Error('La malla seleccionada no tiene geometría editable.');
+  const geometry = object.geometry;
+  const shared = allMeshRecords().some(other => other.id !== meta.id && other.object.geometry === geometry);
+  if (shared) {
+    object.geometry = geometry.clone();
+    object.userData.ownedGeometry = true;
+  }
+  return object.geometry;
+}
+function snapshotMeshUVs(meta) {
+  const geometry = ensureUniqueMeshGeometry(meta);
+  ensureUV(geometry);
+  const attributes = {};
+  for (const key of ['uv', 'uv1', 'uv2']) {
+    const attribute = geometry.getAttribute(key);
+    if (attribute?.array?.length) attributes[key] = attribute.array.slice();
+  }
+  meta.uvBaseline = attributes;
+}
+function applyMeshUvFlips(meta, invertU, invertV) {
+  if (!meta?.object?.isMesh) return;
+  const geometry = ensureUniqueMeshGeometry(meta);
+  ensureUV(geometry);
+  if (!meta.uvBaseline) snapshotMeshUVs(meta);
+  for (const key of ['uv', 'uv1', 'uv2']) {
+    const attribute = geometry.getAttribute(key);
+    const baseline = meta.uvBaseline?.[key];
+    if (!attribute || !baseline) continue;
+    attribute.array.set(flipUvArray(baseline, invertU, invertV));
+    attribute.needsUpdate = true;
+  }
+  meta.uvFlipU = !!invertU;
+  meta.uvFlipV = !!invertV;
+  geometry.computeBoundingSphere();
+  geometry.computeBoundingBox();
+  geometry.attributes.uv.needsUpdate = true;
+  meta.object.updateMatrixWorld(true);
+}
+function applyInspectorEdit(meta, input) {
+  if (!meta || !input?.dataset?.meshEdit) return;
+  const object = meta.object;
+  const key = input.dataset.meshEdit;
+  if (state.wireframe && key.startsWith('material.')) setWireframe(false);
+  const checked = input.type === 'checkbox' ? input.checked : null;
+  const number = Number(input.value);
+  if (key === 'name') {
+    const name = input.value.trim().slice(0, 160) || `Malla ${meta.id}`;
+    meta.name = name;
+    object.name = name;
+  } else if (key === 'visible') {
+    object.visible = checked;
+    meta.visible = checked;
+  } else if (/^(position|rotation|scale)\.[xyz]$/.test(key)) {
+    const [group, axis] = key.split('.');
+    if (!Number.isFinite(number)) return;
+    object.matrixAutoUpdate = true;
+    object[group][axis] = group === 'rotation' ? THREE.MathUtils.degToRad(number) : number;
+  } else if (key === 'material.color') {
+    for (const material of (Array.isArray(object.material) ? object.material : [object.material])) if (material?.color) material.color.set(input.value);
+  } else if (key === 'material.roughness' || key === 'material.metalness' || key === 'material.opacity' || key === 'material.size') {
+    if (!Number.isFinite(number)) return;
+    const property = key.split('.')[1];
+    for (const material of (Array.isArray(object.material) ? object.material : [object.material])) {
+      if (material && property in material) {
+        material[property] = number;
+        if (property === 'opacity') {
+          const materialIndex = (Array.isArray(object.material) ? object.material : [object.material]).indexOf(material);
+          const original = Array.isArray(meta.originalMaterial) ? meta.originalMaterial[materialIndex] : meta.originalMaterial;
+          material.transparent = number < 0.999 || !!original?.transparent;
+        }
+        material.needsUpdate = true;
+      }
+    }
+  } else if (key === 'material.wireframe' || key === 'material.flatShading' || key === 'material.doubleSide') {
+    for (const material of (Array.isArray(object.material) ? object.material : [object.material])) {
+      if (!material) continue;
+      if (key === 'material.wireframe' && 'wireframe' in material) material.wireframe = checked;
+      if (key === 'material.flatShading' && 'flatShading' in material) material.flatShading = checked;
+      if (key === 'material.doubleSide') material.side = checked ? THREE.DoubleSide : THREE.FrontSide;
+      material.needsUpdate = true;
+    }
+  } else if (key === 'uv.flipU' || key === 'uv.flipV') {
+    const invertU = $('inspector-data').querySelector('[data-mesh-edit="uv.flipU"]')?.checked ?? meta.uvFlipU;
+    const invertV = $('inspector-data').querySelector('[data-mesh-edit="uv.flipV"]')?.checked ?? meta.uvFlipV;
+    applyMeshUvFlips(meta, invertU, invertV);
+  }
+  object.updateMatrixWorld(true);
+  const output = $('inspector-data').querySelector(`[data-mesh-output-for="${CSS.escape(key)}"]`);
+  if (output) output.value = output.textContent = input.value;
+  updateSceneStats();
+}
+function resetMeshTransform(meta) {
+  if (!meta?.originalTransform) return;
+  const t = meta.originalTransform, object = meta.object;
+  object.matrixAutoUpdate = true;
+  object.position.fromArray(t.position);
+  object.rotation.fromArray(t.rotation);
+  object.scale.fromArray(t.scale);
+  object.updateMatrix(); object.updateMatrixWorld(true);
+  updateInspector(meta); updateSceneStats();
+  toast('Transformación restablecida.', 'success');
+}
+function resetMeshMaterial(meta) {
+  if (!meta) return;
+  if (state.wireframe) setWireframe(false);
+  for (const texture of meta.generatedTextures || []) disposeTexture(texture);
+  meta.generatedTextures = [];
+  meta.object.material = cloneMaterialValue(meta.originalMaterial);
+  meta.pbrOriginalMaterial = cloneMaterialValue(meta.originalMaterial);
+  meta.pbrApplied = false;
+  meta.wireframeMaterials = null;
+  updateInspector(meta); updateSceneStats();
+  toast('Material original restaurado.', 'success');
+}
+function recomputeMeshNormals(meta) {
+  if (!meta?.object?.isMesh || !meta.object.geometry?.attributes?.position) return;
+  try {
+    const geometry = ensureUniqueMeshGeometry(meta);
+    geometry.computeVertexNormals();
+    if (geometry.attributes.normal) geometry.attributes.normal.needsUpdate = true;
+    geometry.computeBoundingSphere();
+    geometry.computeBoundingBox();
+    updateInspector(meta); updateSceneStats();
+    toast('Normales recalculadas.', 'success');
+  } catch (error) { toast(`No se pudieron recalcular las normales: ${error.message}`, 'error'); }
+}
+function restoreSceneIsolation() {
+  const snapshot = state.isolationSnapshot;
+  if (!snapshot) return;
+  for (const saved of snapshot.models) {
+    saved.model.visible = saved.groupVisible;
+    saved.model.group.visible = saved.groupVisible;
+    for (const item of saved.meshes) {
+      item.meta.object.visible = item.objectVisible;
+      item.meta.visible = item.metaVisible;
+      item.meta.modelVisible = item.modelVisible;
+    }
+  }
+  state.isolationSnapshot = null; state.isolatedMeshId = null;
+  refreshUI(); toast('Visibilidad original de la escena restaurada.', 'success');
+}
+function isolateActiveMesh(meta) {
+  if (!meta) return;
+  if (state.isolationSnapshot && state.isolatedMeshId === meta.id) { restoreSceneIsolation(); return; }
+  if (!state.isolationSnapshot) {
+    state.isolationSnapshot = {models: state.models.map(model => ({
+      model, groupVisible: model.group.visible,
+      meshes: model.meshes.map(item => ({meta:item, objectVisible:item.object.visible, metaVisible:item.visible, modelVisible:item.modelVisible})),
+    }))};
+  }
+  for (const model of state.models) model.group.visible = true;
+  for (const item of allMeshRecords()) {
+    item.object.visible = item.id === meta.id;
+    item.visible = item.id === meta.id;
+    item.modelVisible = true;
+  }
+  state.isolatedMeshId = meta.id;
+  refreshUI();
+  toast(`Malla aislada: ${meta.name}. Pulsa “Aislar malla” otra vez para restaurar la escena.`, 'success');
+}
+function removeMeshRecord(meta) {
+  if (!meta) return;
+  if (!window.confirm(`¿Eliminar “${meta.name}” de la escena? El archivo original no se modifica.`)) return;
+  if (state.wireframe) setWireframe(false);
+  const model = getModel(meta.modelId), object = meta.object;
+  const otherRecords = allMeshRecords().filter(item => item.id !== meta.id);
+  const geometry = object.geometry;
+  const otherGeometries = new Set(otherRecords.map(item => item.object.geometry));
+  const materials = [...new Set((Array.isArray(object.material) ? object.material : [object.material]).filter(Boolean))];
+  const otherMaterials = new Set(otherRecords.flatMap(item => Array.isArray(item.object.material) ? item.object.material : [item.object.material]).filter(Boolean));
+  const otherTextures = new Set();
+  for (const material of otherMaterials) for (const value of Object.values(material)) if (value?.isTexture) otherTextures.add(value);
+  for (const material of materials) {
+    if (otherMaterials.has(material)) continue;
+    for (const value of Object.values(material)) if (value?.isTexture && !otherTextures.has(value)) value.dispose();
+    material.dispose();
+  }
+  for (const texture of meta.generatedTextures || []) if (!otherTextures.has(texture)) texture.dispose();
+  if (geometry && !otherGeometries.has(geometry)) geometry.dispose();
+  object.parent?.remove(object);
+  if (model) model.meshes = model.meshes.filter(item => item.id !== meta.id);
+  if (state.isolationSnapshot) { state.isolationSnapshot = null; state.isolatedMeshId = null; }
+  if (state.activeMeshId === meta.id) state.activeMeshId = otherRecords[0]?.id ?? null;
+  if (model && model.meshes.length === 0) removeModel(model.id);
+  else refreshUI();
+  toast(`Malla eliminada de la escena: ${meta.name}`, 'success');
+}
+function handleInspectorAction(action) {
+  const meta = getMeshMeta(state.activeMeshId);
+  if (!meta) return;
+  if (action === 'focus') frameObject(meta.object);
+  else if (action === 'reset-transform') resetMeshTransform(meta);
+  else if (action === 'reset-material') resetMeshMaterial(meta);
+  else if (action === 'recompute-normals') recomputeMeshNormals(meta);
+  else if (action === 'isolate') isolateActiveMesh(meta);
+  else if (action === 'remove') removeMeshRecord(meta);
+}
+
 function refreshSelectionClassUI() {
   const count = selectedMeshRecords({exportableOnly:true}).length;
   $('pbr-status').textContent = count ? `${count} malla(s) seleccionada(s) para aplicar material.` : 'Selecciona una o varias mallas en el panel Escena.';
@@ -659,7 +930,7 @@ async function importFiles(fileList) {
 // ---------- Texture baking helpers ----------
 function canvasTexture(canvas, colorTexture=false) {
   const texture=new THREE.CanvasTexture(canvas);
-  texture.flipY=false;
+  texture.flipY=GENERATED_CANVAS_TEXTURE_FLIP_Y; // Canvas top-left pixels must align with terrain UV V.
   texture.wrapS=THREE.ClampToEdgeWrapping; texture.wrapT=THREE.ClampToEdgeWrapping;
   texture.magFilter=THREE.LinearFilter; texture.minFilter=THREE.LinearMipmapLinearFilter;
   texture.generateMipmaps=true;
@@ -1010,6 +1281,7 @@ function applyPbrToSelection() {
   toast(`Mapas PBR aplicados a ${count} malla(s).`,'success');refreshUI();
 }
 function resetPbrSelection() {
+  if(state.wireframe) setWireframe(false);
   const selected=selectedMeshRecords({exportableOnly:true});let count=0;
   for(const meta of selected){
     if(meta.pbrOriginalMaterial){meta.object.material=cloneMaterialValue(meta.pbrOriginalMaterial);meta.pbrApplied=false;count++;}
@@ -1140,6 +1412,29 @@ let pointerDown = null;
 renderer.domElement.addEventListener('pointerdown',event=>{pointerDown={x:event.clientX,y:event.clientY,button:event.button};});
 renderer.domElement.addEventListener('pointerup',event=>{if(pointerDown&&pointerDown.button===0&&Math.hypot(event.clientX-pointerDown.x,event.clientY-pointerDown.y)<4)hitTestMesh(event);pointerDown=null;});
 
+// Inspector edits are delegated because the property panel is rebuilt when selection changes.
+$('inspector-data').addEventListener('input', event => {
+  const input = event.target.closest('[data-mesh-edit]');
+  if (!input) return;
+  applyInspectorEdit(getMeshMeta(state.activeMeshId), input);
+});
+$('inspector-data').addEventListener('change', event => {
+  const input = event.target.closest('[data-mesh-edit]');
+  if (input) {
+    const meta = getMeshMeta(state.activeMeshId);
+    applyInspectorEdit(meta, input);
+    refreshOutliner(); updateSceneStats();
+    if (meta) updateInspector(meta);
+    return;
+  }
+  const button = event.target.closest('[data-mesh-action]');
+  if (button) handleInspectorAction(button.dataset.meshAction);
+});
+$('inspector-data').addEventListener('click', event => {
+  const button = event.target.closest('[data-mesh-action]');
+  if (button) handleInspectorAction(button.dataset.meshAction);
+});
+
 // ---------- UI wiring ----------
 function chooseFiles(accept) {
   const input=$('file-input');input.accept=accept;input.value='';input.click();
@@ -1158,7 +1453,7 @@ $('btn-export-glb').addEventListener('click',exportSelectedGlb);
 $('btn-export-ply').addEventListener('click',exportSelectedPly);
 $('btn-apply-pbr').addEventListener('click',applyPbrToSelection);
 $('btn-reset-pbr').addEventListener('click',resetPbrSelection);
-$('btn-show-all').addEventListener('click',()=>{for(const model of state.models)toggleModelVisibility(model,true);});
+$('btn-show-all').addEventListener('click',()=>{state.isolationSnapshot=null;state.isolatedMeshId=null;for(const model of state.models){model.group.visible=true;model.visible=true;for(const meta of model.meshes){meta.object.visible=true;meta.visible=true;meta.modelVisible=true;}}refreshUI();});
 $('btn-hide-all').addEventListener('click',()=>{for(const model of state.models)toggleModelVisibility(model,false);});
 $('btn-select-all').addEventListener('click',()=>{for(const meta of allMeshRecords())meta.selected=meta.exportable;refreshUI();});
 $('btn-reset-camera').addEventListener('click',()=>frameObject());

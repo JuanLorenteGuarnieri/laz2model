@@ -70,3 +70,26 @@ test('application and guide load the shared visual system and symbol assets', as
   assert.match(await textFile(path.join(webDir, 'visual-theme.css')), /#9DB4EC/);
   await textFile(path.join(webDir, 'assets', 'brand-symbol.svg'));
 });
+
+
+test('canvas textures use the matching V-up convention for generated terrain textures', async () => {
+  const app = await textFile(path.join(webDir, 'app.js'));
+  const utils = await textFile(path.join(webDir, 'mesh-edit-utils.js'));
+  assert.match(app, /texture\.flipY\s*=\s*GENERATED_CANVAS_TEXTURE_FLIP_Y/);
+  assert.match(utils, /GENERATED_CANVAS_TEXTURE_FLIP_Y\s*=\s*true/);
+  assert.match(app, /y=Math\.max\(0,Math\.min\(h-1,Math\.round\(\(1-v\)\*\(h-1\)\)\)\)/);
+});
+
+test('mesh inspector exposes transform, material, UV correction, and safe scene actions', async () => {
+  const app = await textFile(path.join(webDir, 'app.js'));
+  const css = await textFile(path.join(webDir, 'visual-theme.css'));
+  const docs = await textFile(path.join(webDir, 'documentation.html'));
+  for (const token of ["inspectorTransformFields('Posición', 'position'", "inspectorTransformFields('Rotación', 'rotation'", "inspectorTransformFields('Escala', 'scale'", 'material.color', 'material.roughness', 'material.metalness', 'uv.flipU', 'uv.flipV', 'reset-transform', 'reset-material', 'recompute-normals', 'isolate', 'remove']) {
+    assert.ok(app.includes(token), `missing inspector capability: ${token}`);
+  }
+  assert.match(app, /confirm\(`¿Eliminar/);
+  assert.match(app, /state\.isolationSnapshot/);
+  assert.match(css, /\.inspector-editor/);
+  assert.match(docs, /Invertir U \/ horizontal/);
+  assert.match(docs, /posición, rotación y escala locales/);
+});

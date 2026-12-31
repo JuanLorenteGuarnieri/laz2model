@@ -2,6 +2,12 @@
 
 Aplicación estática en español para visualizar varios modelos 3D, decodificar LAS/LAZ en el navegador, reconstruir superficies 2.5D ligeras, aplicar mapas PBR y exportar las mallas seleccionadas a GLB o PLY.
 
+## Edición de mallas y texturas
+
+En el inspector de la escena puedes cambiar la transformación local (posición, rotación y escala), nombre, visibilidad, color, rugosidad, metalicidad, opacidad y opciones de representación. También puedes enfocar/aislar una malla, recalcular normales, restaurar su transformación o material, eliminarla de la escena y corregir la orientación de textura invirtiendo U o V. Estos cambios afectan a la escena del navegador y se incorporan a las exportaciones posteriores; no modifican el archivo fuente.
+
+Las texturas generadas desde LAS/LAZ usan una convención UV con V ascendente hacia el norte y raster de canvas con origen arriba a la izquierda; se aplica el volteo vertical de la textura al subirla a WebGL para mantener la textura alineada con la geometría.
+
 ## Publicación automática en GitHub Pages
 
 1. Crea un repositorio en GitHub. Para evitar conflictos con el primer push, es más sencillo crearlo vacío (sin README, licencia ni `.gitignore` automáticos).
