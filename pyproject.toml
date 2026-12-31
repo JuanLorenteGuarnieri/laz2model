@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "laz2model"
+version = "2.11.0"
+description = "Local streaming LAS/LAZ reconstruction to adaptive class-separated triangle meshes"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "laz2model contributors"}]
+dependencies = ["numpy>=1.24,<3", "scipy>=1.10", "laspy[lazrs]>=2.5,<3", "numba>=0.61,<1", "Pillow>=10,<13"]
+
+[project.scripts]
+laz2model = "laz2model.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["laz2model*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

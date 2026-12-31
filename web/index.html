@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0a0e14" />
+  <meta name="description" content="LAZ2MODEL Studio: visor 3D local de LAS, LAZ y GLB; reconstrucción de superficies y materiales PBR en el navegador." />
+  <title>LAZ2MODEL Studio</title>
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://esm.sh/three@0.180.0",
+        "three/addons/": "https://esm.sh/three@0.180.0/examples/jsm/",
+        "@loaders.gl/core/api": "https://esm.sh/@loaders.gl/core@5.0.0-beta.4/api?bundle",
+        "@loaders.gl/pointclouds/las": "https://esm.sh/@loaders.gl/pointclouds@5.0.0-beta.4/las?bundle",
+        "delaunator": "https://esm.sh/delaunator@5.0.1?bundle"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="LAZ2MODEL Studio inicio">
+        <span class="brand-mark"><svg viewBox="0 0 42 42" aria-hidden="true"><path d="M5 28 13 10l8 18 8-18 8 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 33h32" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="13" cy="10" r="2.2" fill="#8ac6ff"/><circle cx="29" cy="10" r="2.2" fill="#8ac6ff"/></svg></span>
+        <span class="brand-copy"><strong>LAZ2MODEL</strong><small>STUDIO <span class="brand-version">WEB</span></small></span>
+      </a>
+      <div class="topbar-center"><span class="local-dot"></span><span>Procesamiento local</span><span class="topbar-sep">/</span><span class="topbar-context">Visor · Reconstrucción · PBR</span></div>
+      <div class="topbar-actions">
+        <button class="button button-quiet" id="btn-import-top" type="button"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v4h16v-4"/></svg><span>Importar</span></button>
+        <button class="button button-primary" id="btn-export-glb" type="button" disabled><svg viewBox="0 0 24 24"><path d="M12 4v12m0 0 5-5m-5 5-5-5M4 20h16"/></svg><span>Exportar selección</span></button>
+        <button class="icon-button" id="btn-help" type="button" aria-label="Ayuda" title="Ayuda">?</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="left-panel panel">
+        <div class="panel-tabs" role="tablist" aria-label="Herramientas">
+          <button class="panel-tab active" role="tab" aria-selected="true" data-tab="scene"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/></svg><span>Escena</span></button>
+          <button class="panel-tab" role="tab" aria-selected="false" data-tab="generate"><svg viewBox="0 0 24 24"><path d="M4 19V5m0 14h16M7 15l4-5 3 3 5-7"/><circle cx="7" cy="15" r="1"/><circle cx="11" cy="10" r="1"/><circle cx="14" cy="13" r="1"/></svg><span>Generar</span></button>
+          <button class="panel-tab" role="tab" aria-selected="false" data-tab="pbr"><svg viewBox="0 0 24 24"><path d="M12 3a7 7 0 0 0-7 7c0 3 2 4 3 6l1 3h6l1-3c1-2 3-3 3-6a7 7 0 0 0-7-7ZM9 22h6M9 10l2 2 4-4"/></svg><span>PBR</span></button>
+        </div>
+
+        <section class="tab-content active" id="tab-scene" role="tabpanel">
+          <div class="section-heading"><div><p class="eyebrow">BIBLIOTECA</p><h2>Importar archivos</h2></div><span class="mini-icon"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v4h16v-4"/></svg></span></div>
+          <button class="dropzone" id="dropzone" type="button">
+            <span class="dropzone-symbol"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v4h16v-4"/></svg></span>
+            <strong>Arrastra tus modelos aquí</strong>
+            <span>LAS · LAZ · GLB · GLTF</span>
+            <small>Los archivos se procesan en tu navegador</small>
+          </button>
+          <div class="button-row"><button class="button button-outline full" id="btn-import-las" type="button">Importar nube LAS/LAZ</button><button class="button button-outline full" id="btn-import-glb" type="button">Importar GLB/GLTF</button></div>
+          <input id="file-input" type="file" multiple accept=".las,.laz,.glb,.gltf,.bin,.png,.jpg,.jpeg,.webp" hidden />
+          <div class="info-note"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg><span>Las nubes grandes consumen memoria del navegador. La conversión web es una reconstrucción 2.5D ligera; para la paridad completa usa el perfil de CLI Python.</span></div>
+          <div class="subsection-heading"><h3>Archivos recientes</h3><span class="text-muted" id="asset-count">0 modelos</span></div>
+          <div id="recent-files" class="recent-list"><div class="empty-state compact"><span class="empty-glyph">◇</span><span>Los modelos importados aparecerán aquí.</span></div></div>
+        </section>
+
+        <section class="tab-content" id="tab-generate" role="tabpanel" hidden>
+          <div class="section-heading"><div><p class="eyebrow">RECONSTRUCCIÓN 2.5D</p><h2>Generar modelo</h2></div><span class="mini-icon"><svg viewBox="0 0 24 24"><path d="m3 17 6-7 4 4 8-10M3 21h18"/></svg></span></div>
+          <div class="source-file-card" id="source-file-card"><div class="file-type-badge">LAZ</div><div class="source-copy"><strong id="source-name">Ninguna nube cargada</strong><small id="source-meta">Importa un archivo LAS o LAZ para empezar</small></div><button class="icon-button small" id="btn-change-source" title="Cambiar nube" aria-label="Cambiar nube">↻</button></div>
+          <div class="form-field"><label for="method">Método de reconstrucción</label><select id="method"><option value="adaptive">Adaptive · Delaunay</option><option value="grid">Grid · rejilla XY</option></select><p class="field-help">Adaptive conserva puntos representativos; grid regulariza la superficie en celdas.</p></div>
+          <div class="form-grid two">
+            <div class="form-field"><label for="resolution">Resolución XY (m)</label><input id="resolution" type="number" min="0.05" max="100" step="0.1" value="1" /></div>
+            <div class="form-field"><label for="max-adaptive-points">Puntos máx./clase</label><input id="max-adaptive-points" type="number" min="1000" max="1000000" step="1000" value="150000" /></div>
+          </div>
+          <div class="form-field"><label for="mesh-classes">Clases LAS</label><input id="mesh-classes" type="text" value="2,3,4,5,6,9,11,17" placeholder="2,3,4 o all"/><p class="field-help">Lista de IDs separados por comas o “all”. Las clases disponibles se detectan al importar.</p></div>
+          <div class="form-field"><label for="color-by">Color de la superficie</label><select id="color-by"><option value="rgb">RGB original</option><option value="intensity">Intensidad</option><option value="classification">Clasificación</option><option value="height">Altura</option><option value="nir">Infrarrojo cercano (NIR)</option></select></div>
+          <div class="subsection-heading"><h3>Bordes y geometría</h3><span class="status-chip">Anti-faldones</span></div>
+          <div class="form-grid two">
+            <div class="form-field"><label for="max-edge-factor">Factor máx. arista</label><input id="max-edge-factor" type="number" min="1" max="20" step="0.5" value="5" /></div>
+            <div class="form-field"><label for="tile-edge-margin">Margen de tesela (m)</label><input id="tile-edge-margin" type="number" min="0" max="100" step="0.25" placeholder="Auto" /></div>
+          </div>
+          <label class="toggle-row"><span><strong>Eliminar faldones</strong><small>Filtrar caras perpendiculares junto al borde</small></span><input id="edge-faldon-filter" type="checkbox" checked /><i></i></label>
+          <div class="form-grid two">
+            <div class="form-field"><label for="edge-faldon-angle">Ángulo umbral (°)</label><input id="edge-faldon-angle" type="number" min="15" max="89" step="1" value="75" /></div>
+            <div class="form-field"><label for="edge-faldon-band">Banda faldón (m)</label><input id="edge-faldon-band" type="number" min="0.1" max="100" step="0.25" placeholder="Auto" /></div>
+          </div>
+          <div class="form-grid two">
+            <div class="form-field"><label for="browser-max-height-jump">Salto Z máx. web (m)</label><input id="browser-max-height-jump" type="number" min="0" max="1000" step="0.5" value="0" /><p class="field-help">0 desactiva este filtro del motor web.</p></div>
+            <div class="form-field"><label for="browser-texture-size">Textura web (px)</label><select id="browser-texture-size"><option>256</option><option>512</option><option selected>1024</option><option>2048</option></select></div>
+          </div>
+          <details class="advanced-options"><summary>Parámetros avanzados de la CLI Python</summary>
+            <p class="field-help advanced-warning">Se guardan en el perfil y en el comando Python exportable. No todos se aplican al motor ligero del navegador.</p>
+            <div class="form-grid two"><div class="form-field"><label for="chunk-size">Chunk size</label><input id="chunk-size" type="number" min="10000" step="10000" value="1000000"/></div><div class="form-field"><label for="interpolate-distance">Interpolate distance</label><input id="interpolate-distance" type="number" min="0" step="0.1" value="1.5"/></div></div>
+            <div class="form-field"><label for="max-edge-height-cli">--max-edge-height (m) · CLI Python</label><input id="max-edge-height-cli" type="number" min="0" max="1000" step="0.5" value="3"/><p class="field-help">En la CLI Python limita la simplificación de celdas grid; no es el filtro de caras del motor web.</p></div>
+            <div class="form-grid two"><div class="form-field"><label for="texture-size-cli">--texture-size · CLI</label><select id="texture-size-cli"><option>256</option><option>512</option><option selected>1024</option><option>2048</option><option>4096</option></select></div><div class="form-field"><label for="texture-quality">Calidad WebP CLI</label><input id="texture-quality" type="number" min="1" max="100" value="78"/></div></div>
+            <div class="form-grid two"><div class="form-field"><label for="max-error-percent">Error simplificación (%)</label><input id="max-error-percent" type="number" min="0" max="100" step="0.5" value="5"/></div><div class="form-field"><label for="class-error-percent">Error por clase</label><input id="class-error-percent" type="text" placeholder="2:1,6:0" value=""/></div></div>
+            <div class="form-grid two"><div class="form-field"><label for="max-grid-cells">Máx. celdas grid</label><input id="max-grid-cells" type="number" min="10000" step="10000" value="3000000"/></div><div class="form-field"><label for="max-class-grid-mb">RAM grid/clase (MB)</label><input id="max-class-grid-mb" type="number" min="32" step="16" value="512"/></div></div>
+            <div class="form-grid two"><div class="form-field"><label for="adaptive-max-leaf-points">Adaptive max leaf</label><input id="adaptive-max-leaf-points" type="number" min="8" value="2048"/></div><div class="form-field"><label for="adaptive-min-leaf-points">Adaptive min leaf</label><input id="adaptive-min-leaf-points" type="number" min="4" value="24"/></div></div>
+            <label class="toggle-row"><span><strong>Preservar detalle de color</strong><small>Subdivisión extra por cambios de RGB/NIR</small></span><input id="preserve-color-detail" type="checkbox"/><i></i></label>
+            <div class="form-grid two"><div class="form-field"><label for="color-split-threshold">Umbral color</label><input id="color-split-threshold" type="number" min="0" value="40"/></div><div class="form-field"><label for="validation-samples">Muestras validación</label><input id="validation-samples" type="number" min="0" step="1000" value="20000"/></div></div>
+            <div class="form-grid two"><label class="toggle-row compact-toggle"><span><strong>Sin textura CLI</strong></span><input id="no-texture" type="checkbox"/><i></i></label></div>
+          </details>
+          <div class="button-stack"><button class="button button-primary full" id="btn-generate" type="button" disabled><svg viewBox="0 0 24 24"><path d="m3 17 6-7 4 4 8-10M3 21h18"/></svg>Generar malla 3D</button><button class="button button-outline full" id="btn-export-profile" type="button">Exportar perfil / comando Python</button></div>
+          <div id="generate-progress" class="progress-wrap" hidden><div class="progress-label"><span id="progress-message">Preparando…</span><span id="progress-percent">0%</span></div><div class="progress-track"><div id="progress-bar"></div></div></div>
+          <p class="inline-status" id="generate-status" aria-live="polite"></p>
+        </section>
+
+        <section class="tab-content" id="tab-pbr" role="tabpanel" hidden>
+          <div class="section-heading"><div><p class="eyebrow">MATERIAL LAB</p><h2>Material PBR</h2></div><span class="mini-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16c-4-3-4-13 0-16Zm0 0c4 3 4 13 0 16"/></svg></span></div>
+          <div class="material-preview"><div class="material-swatch" id="material-swatch"></div><div><strong>Metallic · Roughness</strong><small>glTF 2.0 · Texturas en canales</small></div></div>
+          <div class="form-field range-field"><div class="range-label"><label for="pbr-roughness">Rugosidad</label><output id="roughness-value">0.86</output></div><input id="pbr-roughness" type="range" min="0" max="1" step="0.01" value="0.86"/></div>
+          <div class="form-field range-field"><div class="range-label"><label for="pbr-metalness">Metalicidad</label><output id="metalness-value">0.00</output></div><input id="pbr-metalness" type="range" min="0" max="1" step="0.01" value="0"/></div>
+          <div class="form-field range-field"><div class="range-label"><label for="pbr-ao">Fuerza AO</label><output id="ao-value">0.70</output></div><input id="pbr-ao" type="range" min="0" max="1" step="0.01" value="0.7"/></div>
+          <div class="form-grid two"><div class="form-field"><label for="pbr-normal-scale">Escala normal</label><input id="pbr-normal-scale" type="number" min="0" max="3" step="0.1" value="1"/></div><div class="form-field"><label for="pbr-map-size">Tamaño mapa</label><select id="pbr-map-size"><option>256</option><option>512</option><option selected>1024</option><option>2048</option></select></div></div>
+          <div class="info-note"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg><span>El ORM empaqueta AO en R, roughness en G y metalness en B. El normal map se deriva de la geometría/alturas existentes; no puede recuperar detalle que no está en el modelo.</span></div>
+          <div class="button-stack"><button class="button button-primary full" id="btn-apply-pbr" type="button" disabled><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M5.5 5.5l13 13m0-13-13 13"/></svg>Generar mapas y aplicar a selección</button><button class="button button-outline full" id="btn-reset-pbr" type="button">Restaurar material original</button></div>
+          <p class="inline-status" id="pbr-status" aria-live="polite"></p>
+        </section>
+      </aside>
+
+      <section class="viewport-panel" id="viewport-panel" aria-label="Visor 3D">
+        <div class="viewport-topline"><div class="view-title"><span class="view-status-dot"></span><strong>Viewport 3D</strong><span class="view-breadcrumb">/ Perspectiva</span></div><div class="viewport-actions"><button class="viewport-icon-btn active" id="btn-render-solid" title="Sólido" aria-label="Sólido"><svg viewBox="0 0 24 24"><path d="m12 3 9 5v8l-9 5-9-5V8l9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></button><button class="viewport-icon-btn" id="btn-render-wire" title="Ver aristas" aria-label="Ver aristas"><svg viewBox="0 0 24 24"><path d="m12 3 9 5v8l-9 5-9-5V8l9-5ZM3 8l9 5 9-5M12 13v8M12 3v10"/></svg></button><span class="toolbar-divider"></span><button class="viewport-icon-btn" id="btn-reset-camera" title="Encuadrar modelos" aria-label="Encuadrar modelos"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M4 4l6 6m10-6-6 6m6 10-6-6M4 20l6-6"/></svg></button><button class="viewport-icon-btn" id="btn-screenshot" title="Guardar captura" aria-label="Guardar captura"><svg viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3v13H4V7Z"/><circle cx="12" cy="13" r="4"/></svg></button></div></div>
+        <div id="viewport" class="viewport"><div class="viewport-empty" id="viewport-empty"><div class="empty-orbit"><div class="orbit-ring ring-one"></div><div class="orbit-ring ring-two"></div><div class="empty-cube"><svg viewBox="0 0 120 120"><path d="m60 13 42 24v47L60 108 18 84V37l42-24Z"/><path d="m18 37 42 25 42-25M60 62v46M39 25l42 48M81 25 39 73"/><circle cx="60" cy="13" r="4"/><circle cx="18" cy="37" r="4"/><circle cx="102" cy="37" r="4"/><circle cx="60" cy="108" r="4"/></svg></div></div><h2>Tu espacio 3D</h2><p>Importa una nube LAS/LAZ o uno o varios GLB para empezar.</p><button class="button button-primary" id="btn-import-empty" type="button">Importar primer modelo</button><span class="empty-tip">Arrastra archivos directamente al visor</span></div></div>
+        <div class="viewport-hud"><div class="hud-pill"><span class="hud-dot blue"></span><span id="hud-model-name">Sin modelo</span></div><div class="hud-pill"><span id="hud-vertices">0 vértices</span><span class="hud-divider">·</span><span id="hud-triangles">0 triángulos</span></div></div>
+        <div class="viewport-bottom"><div class="axis-widget"><svg viewBox="0 0 68 68" aria-label="Ejes de coordenadas"><path d="M18 48 18 16" stroke="#e98c91"/><path d="M18 48 50 48" stroke="#8ed8ac"/><path d="M18 48 6 58" stroke="#88b9ff"/><text x="13" y="12">Z</text><text x="54" y="52">X</text><text x="1" y="67">Y</text><circle cx="18" cy="48" r="3"/></svg></div><span class="viewport-help">Orbitar <kbd>arrastrar</kbd> · Zoom <kbd>rueda</kbd> · Desplazar <kbd>clic derecho</kbd></span><span class="viewport-coordinate" id="viewport-coordinates">LOCAL · WEBGL</span></div>
+        <div class="drag-overlay" id="drag-overlay"><div><strong>Suelta para importar</strong><span>LAS · LAZ · GLB · GLTF</span></div></div>
+      </section>
+
+      <aside class="right-panel panel">
+        <div class="right-heading"><div><p class="eyebrow">OUTLINER</p><h2>Escena</h2></div><button class="icon-button" id="btn-add-files" aria-label="Añadir archivos" title="Añadir archivos">+</button></div>
+        <div class="scene-summary"><div><span class="summary-number" id="summary-models">0</span><span>Modelos</span></div><div><span class="summary-number" id="summary-meshes">0</span><span>Mallas</span></div><div><span class="summary-number" id="summary-selected">0</span><span>Selección</span></div></div>
+        <div class="outliner-toolbar"><button id="btn-show-all" type="button">Mostrar todo</button><button id="btn-hide-all" type="button">Ocultar todo</button><button id="btn-select-all" type="button">Seleccionar mallas</button></div>
+        <div id="model-list" class="model-list"><div class="empty-state"><span class="empty-glyph">▱</span><strong>Escena vacía</strong><span>Los modelos y las clases aparecerán aquí.</span></div></div>
+        <div class="inspector" id="inspector"><div class="inspector-heading"><h3>Propiedades</h3><span class="text-muted" id="inspector-type">—</span></div><div class="inspector-empty" id="inspector-empty">Selecciona una malla para ver sus propiedades.</div><div class="inspector-data" id="inspector-data" hidden></div></div>
+        <div class="outliner-footer"><button class="button button-outline full" id="btn-export-ply" type="button" disabled>Exportar mallas seleccionadas a PLY</button><p>Las exportaciones se generan localmente y no modifican tus archivos originales.</p></div>
+      </aside>
+    </main>
+
+    <footer class="statusbar"><div class="status-left"><span class="status-light" id="app-status-light"></span><span id="app-status">Listo</span><span class="status-separator">|</span><span>Sin subida de archivos</span></div><div class="status-right"><span>LAZ2MODEL Studio</span><span class="status-separator">·</span><span>WebGL · glTF 2.0 · PBR</span><a href="./documentation.html">Documentación</a></div></footer>
+  </div>
+  <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <dialog id="help-dialog" class="help-dialog"><div class="dialog-head"><div><p class="eyebrow">GUÍA RÁPIDA</p><h2>LAZ2MODEL Studio</h2></div><button class="icon-button" id="btn-close-help" aria-label="Cerrar ayuda">×</button></div><div class="dialog-body"><h3>Archivos admitidos</h3><p><strong>LAS / LAZ</strong>: se decodifican en el navegador para visualizar puntos y generar superficies 2.5D por clasificación. La memoria disponible del navegador limita el tamaño práctico.</p><p><strong>GLB / GLTF</strong>: se pueden cargar varios modelos a la vez. Para GLTF con recursos externos, selecciona también sus texturas y archivos BIN.</p><h3>Selección y exportación</h3><p>En el panel Escena, el ojo controla la visibilidad y la casilla de cada malla define qué exportar. Exportar selección crea un GLB nuevo; la exportación PLY crea un archivo por malla.</p><h3>Mapas PBR</h3><p>El mapa ORM usa R=AO, G=roughness, B=metalness. El normal map se deriva de la geometría disponible. No se puede inferir metalness real de una nube LiDAR o generar microdetalle no presente en el modelo.</p><h3>Motor local y Python</h3><p>GitHub Pages solo aloja archivos estáticos. El motor web no es una emulación exacta de NumPy/SciPy/Numba del programa Python; el perfil descargable incluye los parámetros CLI para convertir con el pipeline completo en tu equipo.</p></div><div class="dialog-actions"><button class="button button-primary" id="btn-got-it" type="button">Entendido</button></div></dialog>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
